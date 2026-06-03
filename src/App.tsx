@@ -40,6 +40,7 @@ export default function App() {
   const [debouncedSettings, setDebouncedSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [isUploading, setIsUploading] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -141,28 +142,42 @@ export default function App() {
     setSettings(DEFAULT_SETTINGS);
   };
 
-  const handleExport = () => {
+  const handleExport = async () => {
     if (!fileId) return;
-    const params = new URLSearchParams({
-      denoise: settings.denoise.toString(),
-      upscale: settings.upscale.toString(),
-      softness: settings.softness.toString(),
-      sharpen: settings.sharpen.toString(),
-      clarity: settings.clarity.toString(),
-      saturation: settings.saturation.toString(),
-      vibrance: settings.vibrance.toString(),
-      preview: "false", // Full resolution export
-      format: "png", // Default high quality export
-      download: "true",
-    });
-    
-    // Changing standard window.open to location assign or just a simple anchor click
-    const url = `/api/image/${fileId}?${params.toString()}`;
-    const link = document.createElement("a");
-    link.href = url;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    setIsExporting(true);
+    try {
+      const params = new URLSearchParams({
+        denoise: settings.denoise.toString(),
+        upscale: settings.upscale.toString(),
+        softness: settings.softness.toString(),
+        sharpen: settings.sharpen.toString(),
+        clarity: settings.clarity.toString(),
+        saturation: settings.saturation.toString(),
+        vibrance: settings.vibrance.toString(),
+        preview: "false", // Full resolution export
+        format: "png", // Default high quality export
+        download: "true",
+      });
+      
+      const url = `/api/image/${fileId}?${params.toString()}`;
+      
+      const response = await fetch(url);
+      if (!response.ok) throw new Error("Error en el servidor");
+      const blob = await response.blob();
+      const downloadUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = `MejoraMAX_${Date.now()}.png`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(downloadUrl);
+    } catch (err) {
+      console.error(err);
+      alert("Demasiado tiempo de espera o fallo en el servidor. (Depende del tamaño de la imagen original) Intenta bajando el filtro de enfoque.");
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const currentBuildDate = "29 / Octubre / 2024"; // Setting a static plausible build date
@@ -213,16 +228,32 @@ export default function App() {
 
           <button
             onClick={handleExport}
-            disabled={!fileId}
+            disabled={!fileId || isExporting}
             className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 disabled:from-neutral-900 disabled:to-neutral-900 disabled:border-neutral-800 disabled:border disabled:text-neutral-600 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold rounded-xl transition-all shadow-lg shadow-indigo-900/20 active:scale-[0.98]"
           >
-            <Download className="w-4 h-4" />
-            <span className="hidden lg:inline">Exportar Imagen</span>
-            <span className="lg:hidden">Exportar</span>
+            {isExporting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+            <span className="hidden lg:inline">{isExporting ? "Exportando..." : "Exportar Imagen"}</span>
+            <span className="lg:hidden">{isExporting ? "..." : "Exportar"}</span>
           </button>
         </div>
       </header>
 
+      {/* Fullscreen Loading Overlay for Exports */}
+      {isExporting && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-neutral-950/80 backdrop-blur-md">
+          <div className="bg-neutral-900 border border-neutral-800 p-8 rounded-3xl shadow-2xl flex flex-col items-center max-w-sm text-center">
+            <div className="w-16 h-16 bg-indigo-500/10 rounded-2xl flex items-center justify-center mb-6 relative overflow-hidden">
+               <div className="absolute inset-0 bg-indigo-500/20 animate-pulse" />
+               <RefreshCw className="w-8 h-8 text-indigo-400 animate-spin relative z-10" />
+            </div>
+            <h3 className="text-xl font-bold text-white mb-2">Procesando Imagen...</h3>
+            <p className="text-neutral-400 text-sm">
+              Por favor espera, el procesamiento para la descarga final toma tiempo dependiendo del tamaño y la resolución. Las mejoras complejas pueden tardar más.
+            </p>
+          </div>
+        </div>
+      )}
+      
       {/* Main Layout */}
       <main className="flex-1 flex flex-col lg:flex-row overflow-hidden relative">
         {/* Decorative ambient background */}
@@ -265,9 +296,9 @@ export default function App() {
                 modifiedSrc={processedUrl || originalUrl!} 
               />
               {isProcessing && (
-                <div className="absolute top-6 left-1/2 -translate-x-1/2 bg-neutral-950/90 text-white text-sm px-5 py-2.5 rounded-full flex items-center gap-3 shadow-2xl backdrop-blur-2xl border border-white/10">
-                  <RefreshCw className="w-4 h-4 animate-spin text-indigo-400" />
-                  <span>Aplicando mejoras de estudio...</span>
+                <div className="absolute top-6 left-1/2 -translate-x-1/2 bg-neutral-950/90 text-white text-sm px-5 py-3 rounded-full flex gap-3 shadow-2xl backdrop-blur-2xl border border-white/10 items-center justify-center w-[90%] sm:w-auto max-w-sm text-center">
+                  <RefreshCw className="w-5 h-5 shrink-0 animate-spin text-indigo-400" />
+                  <span className="leading-tight text-xs sm:text-sm">Procesando vista previa... (puede tardar dependiendo del tipo de filtro).</span>
                 </div>
               )}
             </div>
