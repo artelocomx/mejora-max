@@ -1,0 +1,6 @@
+{
+  "name": "PrintFix Studio",
+  "description": "Professional SaaS image enhancer using real image processing for noise reduction, upscaling, smoothing and detail extraction.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
