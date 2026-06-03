@@ -5,7 +5,7 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    base: '/tools/mejora-max/',
+    base: '/',
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {

@@ -5,6 +5,17 @@ import sharp from "sharp";
 import fs from "fs";
 import os from "os";
 import { createServer as createViteServer } from "vite";
+import { fileURLToPath } from 'url';
+
+// Provide ESM fallback for __dirname just in case, while supporting CJS
+const getDirname = () => {
+  try {
+    return __dirname;
+  } catch (e) {
+    return path.dirname(fileURLToPath(import.meta.url));
+  }
+};
+const __distDir = getDirname();
 
 const UPLOADS_DIR = path.join(process.cwd(), "uploads");
 if (!fs.existsSync(UPLOADS_DIR)) {
@@ -30,8 +41,10 @@ async function startServer() {
   // Simple CORS/JSON
   app.use(express.json());
 
+  const apiRouter = express.Router();
+
   // Upload endpoint: saves file and returns ID
-  app.post("/api/upload", (req, res, next) => {
+  apiRouter.post("/upload", (req, res, next) => {
     upload.single("image")(req, res, (err) => {
       if (err) {
         console.error("Upload error:", err);
@@ -45,7 +58,7 @@ async function startServer() {
   });
 
   // Chunked upload to avoid Nginx 413 Request Entity Too Large
-  app.post("/api/upload_chunk", express.raw({ type: "application/octet-stream", limit: "1mb" }), (req, res) => {
+  apiRouter.post("/upload_chunk", express.raw({ type: "application/octet-stream", limit: "1mb" }), (req, res) => {
     try {
       const fileId = req.query.fileId as string;
       const chunkIndex = parseInt(req.query.chunkIndex as string);
@@ -73,7 +86,7 @@ async function startServer() {
   });
 
   // Process and serve image
-  app.get("/api/image/:id", async (req, res) => {
+  apiRouter.get("/image/:id", async (req, res) => {
     try {
       const fileId = req.params.id;
       const filePath = path.join(UPLOADS_DIR, fileId);
@@ -184,6 +197,8 @@ async function startServer() {
     }
   });
 
+  app.use("/api", apiRouter);
+
   // Vite development middleware
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
@@ -193,7 +208,7 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     // Production static serving
-    const distPath = path.join(process.cwd(), "dist");
+    const distPath = __distDir;
     app.use(express.static(distPath));
     app.get("*", (req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
